@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <style>body { background: red; }</style>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+   
+    <title>Копилка — учет финансов</title>
+    <script type="module" src="/main.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="brand-mark">₽</span><span>Копилка</span></div>
+        <nav class="nav" aria-label="Основная навигация">
+          <button class="nav-item active" data-view="overview"><span>⌂</span> Обзор</button>
+          <button class="nav-item" data-view="transactions"><span>↕</span> Операции</button>
+          <button class="nav-item" data-view="accounts"><span>▣</span> Счета</button>
+          <button class="nav-item" data-view="reports"><span>◒</span> Отчеты</button>
+        </nav>
+        <div class="sidebar-foot"><span class="status-dot"></span> Данные хранятся локально</div>
+      </aside>
+      <main class="main-content">
+        <header class="topbar"><div><p class="eyebrow">Личный финансовый журнал</p><h1 id="page-title">Обзор</h1></div><button class="primary-button" id="add-button">+ Добавить операцию</button></header>
+        <section id="app-view"></section>
+      </main>
+    </div>
+    <div class="modal-backdrop hidden" id="modal-backdrop">
+      <form class="modal" id="transaction-form">
+        <div class="modal-head"><div><p class="eyebrow">Новая запись</p><h2>Добавить операцию</h2></div><button type="button" class="icon-button" id="close-modal">×</button></div>
+        <div class="type-toggle"><label><input type="radio" name="type" value="expense" checked><span>Расход</span></label><label><input type="radio" name="type" value="income"><span>Доход</span></label><label><input type="radio" name="type" value="transfer"><span>Перевод</span></label></div>
+        <div class="form-grid"><label>Сумма<input required min="0.01" step="0.01" type="number" name="amount" placeholder="0,00"></label><label>Дата<input required type="date" name="date"></label><label>Счет<input required name="account" list="account-options" placeholder="Например, Карта"></label><label class="transfer-only hidden">Счет назначения<input name="toAccount" list="account-options" placeholder="Куда перевести"></label><label class="category-field">Категория<input name="category" placeholder="Продукты, зарплата..."></label><label>Комментарий<input name="note" placeholder="Необязательно"></label></div>
+        <datalist id="account-options"></datalist><div class="modal-actions"><button type="button" class="secondary-button" id="cancel-modal">Отмена</button><button class="primary-button" type="submit">Сохранить операцию</button></div>
+      </form>
+    </div>
+  </body>
+</html>

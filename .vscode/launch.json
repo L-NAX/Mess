@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "tauri dev",
+      "type": "node-terminal",
+      "request": "launch",
+      
+      "command": "nix-shell --run 'npm run tauri dev'",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
