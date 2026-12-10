@@ -1,5 +1,3 @@
-const { invoke } = window.__TAURI__.core;
-
 const API_BASE = "https://mess-app.duckdns.org";
 const elements = {};
 let historyRequestId = 0;
@@ -296,6 +294,11 @@ window.addEventListener("DOMContentLoaded", () => {
   elements.userResults = document.querySelector("#user-results");
   elements.searchStatus = document.querySelector("#search-status");
   elements.authForm.addEventListener("submit", submitAuth);
+  elements.inputMessage.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    elements.inputMessage.form.requestSubmit();
+  });
   elements.authToggle.addEventListener("click", () => {
     authMode = authMode === "login" ? "register" : "login";
     updateAuthMode();
