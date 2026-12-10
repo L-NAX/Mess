@@ -47,6 +47,7 @@ struct SearchQuery {
 struct PaginationQuery {
     limit: Option<i64>,
     offset: Option<i64>,
+    latest: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -84,6 +85,7 @@ struct ChatResponse {
     peer: UserResponse,
     created_at: chrono::DateTime<Utc>,
     last_message_at: Option<chrono::DateTime<Utc>>,
+    unread_count: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -115,6 +117,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/users/search", get(search_users))
         .route("/api/chats", get(list_chats).post(create_chat))
         .route("/api/chats/direct", post(create_direct_chat))
+        .route("/api/chats/:chat_id/read/:message_id", post(mark_read))
         .route("/api/chats/:chat_id/messages", get(get_messages).post(send_server_message))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -259,7 +262,7 @@ async fn create_direct_chat_impl(
     let created_at = sqlx::query_scalar::<_, chrono::DateTime<Utc>>("SELECT created_at FROM chats WHERE id = $1")
         .bind(chat_id).fetch_one(&state.db).await
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "Ошибка базы данных"))?;
-    Ok(Json(ChatResponse { id: chat_id, peer: UserResponse { id: peer.0, username: peer.1, display_name: peer.2 }, created_at, last_message_at: None }))
+    Ok(Json(ChatResponse { id: chat_id, peer: UserResponse { id: peer.0, username: peer.1, display_name: peer.2 }, created_at, last_message_at: None, unread_count: 0 }))
 }
 
 async fn list_chats(
@@ -267,16 +270,21 @@ async fn list_chats(
     headers: HeaderMap,
 ) -> Result<Json<Vec<ChatResponse>>, (StatusCode, Json<ErrorResponse>)> {
     let user_id = authenticated_user(&headers, &state.jwt_secret)?;
-    let rows = sqlx::query_as::<_, (Uuid, Uuid, String, String, chrono::DateTime<Utc>, Option<chrono::DateTime<Utc>>)>(
+    let rows = sqlx::query_as::<_, (Uuid, Uuid, String, String, chrono::DateTime<Utc>, Option<chrono::DateTime<Utc>>, i64)>(
         "SELECT c.id, u.id, u.username, u.display_name, c.created_at,
-                MAX(m.created_at) AS last_message_at
+                MAX(m.created_at) AS last_message_at,
+                COUNT(m.id) FILTER (WHERE m.sender_id <> $1 AND (
+                    mine.last_read_message_id IS NULL OR
+                    marker.id IS NULL OR (m.created_at, m.id) > (marker.created_at, marker.id)
+                )) AS unread_count
          FROM chats c
          JOIN chat_members mine ON mine.chat_id = c.id AND mine.user_id = $1
          JOIN chat_members other ON other.chat_id = c.id AND other.user_id <> $1
          JOIN users u ON u.id = other.user_id
+         LEFT JOIN messages marker ON marker.id = mine.last_read_message_id
          LEFT JOIN messages m ON m.chat_id = c.id AND m.deleted_at IS NULL
          WHERE c.chat_type = 'direct'
-         GROUP BY c.id, u.id, u.username, u.display_name, c.created_at
+         GROUP BY c.id, u.id, u.username, u.display_name, c.created_at, mine.last_read_message_id, marker.id
          ORDER BY COALESCE(MAX(m.created_at), c.created_at) DESC",
     )
     .bind(user_id)
@@ -289,6 +297,7 @@ async fn list_chats(
         peer: UserResponse { id: row.1, username: row.2, display_name: row.3 },
         created_at: row.4,
         last_message_at: row.5,
+        unread_count: row.6,
     }).collect()))
 }
 
@@ -302,9 +311,26 @@ async fn get_messages(
     ensure_member(&state.db, chat_id, user_id).await?;
     let limit = pagination.limit.unwrap_or(50).clamp(1, 100);
     let offset = pagination.offset.unwrap_or(0).max(0);
-    let rows = sqlx::query_as::<_, (Uuid, Uuid, String, Uuid, chrono::DateTime<Utc>)>("SELECT id, sender_id, body_ciphertext, client_message_id, created_at FROM messages WHERE chat_id = $1 AND deleted_at IS NULL ORDER BY created_at ASC LIMIT $2 OFFSET $3")
+    let latest = pagination.latest.unwrap_or(false);
+    let order = if latest { "DESC" } else { "ASC" };
+    let query = format!("SELECT id, sender_id, body_ciphertext, client_message_id, created_at FROM messages WHERE chat_id = $1 AND deleted_at IS NULL ORDER BY created_at {order}, id {order} LIMIT $2 OFFSET $3");
+    let mut rows = sqlx::query_as::<_, (Uuid, Uuid, String, Uuid, chrono::DateTime<Utc>)>(&query)
         .bind(chat_id).bind(limit).bind(offset).fetch_all(&state.db).await.map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "Ошибка базы данных"))?;
+    if latest { rows.reverse(); }
+
     Ok(Json(rows.into_iter().map(|row| MessageResponse { id: row.0, chat_id, sender_id: row.1, body: row.2, client_message_id: row.3, created_at: row.4 }).collect()))
+}
+
+async fn mark_read(State(state): State<AppState>, headers: HeaderMap, Path((chat_id, message_id)): Path<(Uuid, Uuid)>) -> Result<StatusCode, (StatusCode, Json<ErrorResponse>)> {
+    let user_id = authenticated_user(&headers, &state.jwt_secret)?;
+    ensure_member(&state.db, chat_id, user_id).await?;
+    sqlx::query("UPDATE chat_members cm SET last_read_message_id = m.id FROM messages m
+        WHERE cm.chat_id = $1 AND cm.user_id = $2 AND m.id = $3 AND m.chat_id = cm.chat_id
+        AND NOT EXISTS (SELECT 1 FROM messages prior WHERE prior.id = cm.last_read_message_id
+                        AND (prior.created_at, prior.id) >= (m.created_at, m.id))")
+        .bind(chat_id).bind(user_id).bind(message_id).execute(&state.db).await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "Ошибка базы данных"))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn send_server_message(

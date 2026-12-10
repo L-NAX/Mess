@@ -9,6 +9,9 @@ let currentUser = JSON.parse(sessionStorage.getItem("messenger_user") || "null")
 let selectedPeerId = null;
 let selectedChatId = null;
 let chatPeers = new Map();
+let refreshTimer = null;
+const MAX_MESSAGE_BYTES = 4000;
+const MAX_VISIBLE_MESSAGE_BYTES = 3200;
 
 async function apiRequest(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
@@ -132,8 +135,11 @@ async function loadHistory() {
     elements.peerStatus.textContent = "подключено";
     elements.inputMessage.disabled = false;
     elements.inputMessage.placeholder = "Написать сообщение...";
-    const messages = await apiRequest(`/api/chats/${selectedChatId}/messages?limit=50&offset=0`);
+    const messages = await apiRequest(`/api/chats/${selectedChatId}/messages?limit=50&offset=0&latest=true`);
     if (requestId !== historyRequestId) return;
+    if (messages.length) {
+      await apiRequest(`/api/chats/${selectedChatId}/read/${messages[messages.length - 1].id}`, { method: "POST" });
+    }
     renderMessages(messages.map((message) => ({
       from_peer: message.sender_id === currentUser.id ? currentUser.username : elements.peerName.textContent,
       body: message.body,
@@ -158,7 +164,8 @@ async function loadChats() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "chat-list-item";
-      button.innerHTML = `<span class="avatar">${chat.peer.username[0].toUpperCase()}</span><span><strong>${chat.peer.username}</strong><small>Открыть чат</small></span>`;
+      button.innerHTML = `<span class="avatar">${chat.peer.username[0].toUpperCase()}</span><span class="chat-list-copy"><strong>${chat.peer.username}</strong><small>${chat.unread_count ? `Непрочитанных: ${chat.unread_count}` : "Открыть чат"}</small></span>${chat.unread_count ? `<span class="unread-badge">${chat.unread_count}</span>` : ""}`;
+      if (chat.unread_count) button.classList.add("has-unread");
       button.addEventListener("click", () => openChat({ ...chat.peer, chatId: chat.id }));
       elements.chatList.append(button);
     }
@@ -175,6 +182,7 @@ function openChat(user) {
   elements.peerStatus.textContent = "попытка подключения...";
   elements.inputMessage.disabled = true;
   elements.inputMessage.placeholder = "Подключение к чату...";
+  elements.draftWarning.textContent = "";
   elements.userSearch.value = "";
   elements.userResults.replaceChildren();
   elements.searchStatus.textContent = "";
@@ -231,10 +239,14 @@ async function renderUserResults(query = "") {
 async function sendMessage(event) {
   event.preventDefault();
 
-  const body = elements.inputMessage.value.trim();
+  const rawBody = elements.inputMessage.value;
+  const body = rawBody.trim();
 
   if (!currentUser || !selectedPeerId || !body) {
-    setStatus("Сначала выбери собеседника", true);
+    return;
+  }
+  if (new TextEncoder().encode(body).length > MAX_MESSAGE_BYTES) {
+    setStatus("Сообщение слишком длинное", true);
     return;
   }
 
@@ -274,6 +286,7 @@ window.addEventListener("DOMContentLoaded", () => {
   elements.chatView = document.querySelector("#chat-view");
   elements.chatList = document.querySelector("#chat-list");
   elements.inputMessage = document.querySelector("#input-message");
+  elements.draftWarning = document.querySelector("#draft-warning");
   elements.messages = document.querySelector("#messages");
   elements.status = document.querySelector("#status");
   elements.peerName = document.querySelector("#peer-name");
@@ -306,6 +319,19 @@ window.addEventListener("DOMContentLoaded", () => {
   elements.peerName.textContent = "Выбери пользователя";
   elements.peerStatus.textContent = "нет активного чата";
   elements.inputMessage.disabled = true;
+  elements.inputMessage.addEventListener("input", () => {
+    const bytes = new TextEncoder().encode(elements.inputMessage.value).length;
+    elements.draftWarning.textContent = bytes > MAX_VISIBLE_MESSAGE_BYTES
+      ? `Осталось ${Math.max(0, MAX_MESSAGE_BYTES - bytes)} байт`
+      : "";
+    elements.draftWarning.classList.toggle("is-error", bytes > MAX_MESSAGE_BYTES);
+  });
+  refreshTimer = window.setInterval(() => {
+    if (authToken && currentUser) {
+      loadChats();
+      if (selectedChatId) loadHistory();
+    }
+  }, 3000);
   if (authToken && currentUser) showMessenger(currentUser);
   else {
     elements.authScreen.hidden = false;

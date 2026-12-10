@@ -83,7 +83,7 @@
         </section>
 
         <form id="message-form" class="composer">
-          <input type="text" id="input-message" name="message" placeholder="Сначала выбери чат" autocomplete="off" required disabled />
+          <div class="draft"><textarea rows="1" id="input-message" name="message" aria-label="Сообщение" aria-describedby="draft-warning" placeholder="Сначала выбери чат" disabled></textarea><small id="draft-warning" role="status"></small></div>
           <button class="send-button" type="submit" aria-label="Отправить сообщение">➤</button>
         </form>
       </section>

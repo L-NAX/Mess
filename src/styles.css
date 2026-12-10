@@ -112,6 +112,7 @@ input {
   display: flex;
   flex: 1;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   background: #0e1621;
 }
@@ -307,6 +308,28 @@ label {
   font-size: 0.72rem;
 }
 
+.chat-list-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-list-item.has-unread {
+  background: #223b52;
+}
+
+.unread-badge {
+  display: grid;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  place-items: center;
+  border-radius: 11px;
+  color: #17212b;
+  background: #62a8e6;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
 .sidebar-search {
   flex: 0 0 auto;
 }
@@ -423,10 +446,10 @@ button:hover {
 
 .messages {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
-  min-height: 300px;
+  min-height: 0;
   padding: 24px;
   overflow-y: auto;
   background: linear-gradient(rgba(14, 22, 33, 0.88), rgba(14, 22, 33, 0.88)), radial-gradient(circle at 80% 20%, #234052, transparent 35%);
@@ -465,9 +488,47 @@ button:hover {
 }
 
 .message-body {
+  max-height: 7.5em;
   margin: 5px 0 0;
+  overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.draft {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.draft textarea {
+  width: 100%;
+  min-height: 42px;
+  max-height: 120px;
+  padding: 10px 15px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  color: #f4f6f8;
+  background: #242f3b;
+  outline: none;
+  overflow-y: auto;
+  resize: none;
+}
+
+.draft textarea:focus {
+  border-color: #62a8e6;
+}
+
+#draft-warning {
+  min-height: 16px;
+  padding-left: 15px;
+  color: #e6bb62;
+  font-size: 0.72rem;
+}
+
+#draft-warning.is-error {
+  color: #ef7777;
 }
 
 .composer {
